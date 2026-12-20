@@ -1,15 +1,27 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
   <title>Blob Game</title>
-  <script src="https://cdn.jsdelivr.net/npm/p5@1.4.1/lib/p5.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <!-- p5 and p5.sound are vendored into www/vendor by `npm run build` (no CDN). -->
+  <script src="vendor/p5.min.js"></script>
+  <script src="vendor/p5.sound.min.js"></script>
+  <script src="haptics.js"></script>
   <script src="blob.js"></script>
   <script src="sketch.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/p5@1.4.1/lib/addons/p5.sound.min.js"></script>
-  <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div id="hud">
+    <div id="stats" aria-live="polite"></div>
+    <div id="buttons">
+      <button type="button" id="btn-skin" aria-label="Change skin">Skin</button>
+      <button type="button" id="btn-weather" aria-label="Change weather">Weather</button>
+    </div>
+  </div>
 </body>
 </html>

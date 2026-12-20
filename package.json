@@ -1,0 +1,25 @@
+{
+  "name": "blob-game",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Blob Game (p5.js) packaged as an offline iOS app with Capacitor.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "serve": "npm run build && npx --yes http-server www -p 47123 -c-1",
+    "cap:sync": "npm run build && cap sync ios",
+    "cap:open": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.2.0",
+    "p5": "1.4.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

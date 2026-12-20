@@ -60,7 +60,9 @@ function BackgroundParticle() {
   };
 }
 
-function Blob(x, y, r, type) {
+// Named GameBlob (not Blob) so it doesn't shadow the browser's window.Blob,
+// which p5.sound uses at startup (that clash threw "createVector is not defined").
+function GameBlob(x, y, r, type) {
   this.pos = createVector(x, y);
   this.r = r;
   this.vel = createVector(0, 0);
@@ -68,18 +70,8 @@ function Blob(x, y, r, type) {
 
   this.update = function() {
     this.vel.mult(0.95); // Higher friction to slow down faster
-    if (keyIsDown(UP_ARROW) || keyIsDown(87)) { // W
-      this.vel.y -= 0.2 * speedMultiplier;
-    }
-    if (keyIsDown(DOWN_ARROW) || keyIsDown(83)) { // S
-      this.vel.y += 0.2 * speedMultiplier;
-    }
-    if (keyIsDown(LEFT_ARROW) || keyIsDown(65)) { // A
-      this.vel.x -= 0.2 * speedMultiplier;
-    }
-    if (keyIsDown(RIGHT_ARROW) || keyIsDown(68)) { // D
-      this.vel.x += 0.2 * speedMultiplier;
-    }
+    // Input (keyboard / touch) is applied in handleInput() in sketch.js, so
+    // player 2 no longer also responds to player 1's WASD keys.
     this.pos.add(this.vel);
   
     // No bounds constrain to allow full map exploration
@@ -106,7 +98,7 @@ function Blob(x, y, r, type) {
     for (var i = 0; i < 3; i++) {
       var angle = (TWO_PI / 3) * i + random(-0.2, 0.2);
       var newPos = p5.Vector.add(this.pos, p5.Vector.fromAngle(angle, this.r + 10));
-      var newBlob = new Blob(newPos.x, newPos.y, this.r / 2, 'normal');
+      var newBlob = new GameBlob(newPos.x, newPos.y, this.r / 2, 'normal');
       newBlobs.push(newBlob);
     }
     return newBlobs;
@@ -268,6 +260,7 @@ function BossEnemy(x, y) {
           // Minion damages player
           if (!p1_shieldActive && !p1_invincibilityActive) {
             blob.r = max(MIN_SIZE, blob.r - 2);
+            Haptic.damage();
           }
           this.minions.splice(i, 1);
         }

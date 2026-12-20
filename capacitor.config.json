@@ -1,0 +1,9 @@
+{
+  "appId": "com.appahouse.blobs",
+  "appName": "Blob Game",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false
+  }
+}

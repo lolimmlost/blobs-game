@@ -42,15 +42,24 @@ var p2_invincibilityActive = false;
 // Input handling
 var keys = {};
 
+// Touch devices (phones/tablets) steer with a finger. Keyboard co-op is
+// desktop-only, since there's no second keyboard player on a phone.
+var isTouchDevice = (navigator.maxTouchPoints || 0) > 0 ||
+  (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
 function preload() {
   // Preload sounds if needed
 }
 
 function setup() {
-  createCanvas(windowWidth, windowHeight);
-  blob = new Blob(width / 2, height / 2, 32, 'normal');
+  // Cap pixel density: 3x retina with shadowBlur on every blob is slow on phones.
+  pixelDensity(min(2, displayDensity()));
+  var cnv = createCanvas(windowWidth, windowHeight);
+  preventBrowserGestures(cnv.elt);
+  setupHud();
+  blob = new GameBlob(width / 2, height / 2, 32, 'normal');
   if (multiplayerMode) {
-    player2 = new Blob(width / 2 - 50, height / 2, 32, 'normal');
+    player2 = new GameBlob(width / 2 - 50, height / 2, 32, 'normal');
   }
   
   // Initialize background particles
@@ -102,6 +111,7 @@ function draw() {
     if (blob.eats(food)) {
       achievementCounters.eats++;
       checkAchievements();
+      Haptic.eat();
       createParticles(food.pos.x, food.pos.y, color(255, 255, 0));
       foods.splice(i, 1);
       spawnFood();
@@ -126,6 +136,7 @@ function draw() {
       pu.show();
       if (pu.collects(blob)) {
         applyPowerUp(pu.type, blob);
+        Haptic.eat();
         createParticles(pu.pos.x, pu.pos.y, color(0, 255, 0));
         powerups.splice(i, 1);
       } else if (multiplayerMode && player2 && pu.collects(player2)) {
@@ -148,6 +159,7 @@ function draw() {
     var enemy = enemies[i];
     enemy.update();
     if (enemy.hurts(blob)) {
+      Haptic.damage();
       createParticles(blob.pos.x, blob.pos.y, color(255, 0, 0));
     }
     if (multiplayerMode && player2 && enemy.hurts(player2)) {
@@ -159,6 +171,7 @@ function draw() {
   // Boss logic
   if (currentLevel % 5 === 0 && !boss) {
     boss = new BossEnemy(random(width), random(height));
+    Haptic.boss();
   }
   if (boss) {
     boss.update();
@@ -167,8 +180,10 @@ function draw() {
       bossHit = bossHit || boss.hurts(player2);
     }
     if (bossHit === 'bossHit') {
+      Haptic.boss();
       createParticles(boss.pos.x, boss.pos.y, color(255, 0, 0));
     } else if (bossHit) {
+      Haptic.damage();
       createParticles(blob.pos.x, blob.pos.y, color(255, 0, 0));
       if (multiplayerMode && player2) {
         createParticles(player2.pos.x, player2.pos.y, color(255, 0, 0));
@@ -176,6 +191,7 @@ function draw() {
     }
     boss.show();
     if (boss.isDefeated()) {
+      Haptic.bossDefeated();
       achievementCounters.bossesDefeated++;
       checkAchievements();
       boss = null;
@@ -210,13 +226,15 @@ function draw() {
   if (p1_invincibilityActive && frameCount % 900 === 0) p1_invincibilityActive = false;
   if (p2_shieldActive && frameCount % 600 === 0) p2_shieldActive = false;
   if (p2_invincibilityActive && frameCount % 900 === 0) p2_invincibilityActive = false;
+
+  if (frameCount % 10 === 0) updateHud();
 }
 
 function spawnFood() {
   var x = random(width);
   var y = random(height);
   var r = random(4, 8);
-  foods.push(new Blob(x, y, r, 'normal'));
+  foods.push(new GameBlob(x, y, r, 'normal'));
 }
 
 function spawnEnemies() {
@@ -230,59 +248,125 @@ function spawnEnemies() {
 }
 
 function handleInput() {
-  // WASD or arrows for blob
+  // Touch / mouse: steer player 1 toward the active touch point (or the mouse
+  // while the button is held on desktop). Keyboard still works when idle.
+  var target = pointerTarget();
+  if (target) {
+    var dir = p5.Vector.sub(target, blob.pos);
+    var d = dir.mag();
+    if (d > 2) {
+      var maxSpeed = 6 * speedMultiplier;
+      dir.setMag(min(maxSpeed, d * 0.08)); // ease in as the blob reaches the finger
+      blob.vel.lerp(dir, 0.15);
+    }
+  }
+
+  // WASD or arrows for blob (0.4 = the old effective rate; GameBlob.update used to
+  // add the same keys a second time)
   if (keyIsDown(UP_ARROW) || keyIsDown(87)) { // W
-    blob.vel.y -= 0.2 * speedMultiplier;
+    blob.vel.y -= 0.4 * speedMultiplier;
   }
   if (keyIsDown(DOWN_ARROW) || keyIsDown(83)) { // S
-    blob.vel.y += 0.2 * speedMultiplier;
+    blob.vel.y += 0.4 * speedMultiplier;
   }
   if (keyIsDown(LEFT_ARROW) || keyIsDown(65)) { // A
-    blob.vel.x -= 0.2 * speedMultiplier;
+    blob.vel.x -= 0.4 * speedMultiplier;
   }
   if (keyIsDown(RIGHT_ARROW) || keyIsDown(68)) { // D
-    blob.vel.x += 0.2 * speedMultiplier;
+    blob.vel.x += 0.4 * speedMultiplier;
   }
-  
+
   // For player2 (IJKL keys in multiplayer)
   if (multiplayerMode && player2) {
     if (keyIsDown(73)) { // I
-      player2.vel.y -= 0.2 * speedMultiplier;
+      player2.vel.y -= 0.4 * speedMultiplier;
     }
     if (keyIsDown(75)) { // K
-      player2.vel.y += 0.2 * speedMultiplier;
+      player2.vel.y += 0.4 * speedMultiplier;
     }
     if (keyIsDown(74)) { // J
-      player2.vel.x -= 0.2 * speedMultiplier;
+      player2.vel.x -= 0.4 * speedMultiplier;
     }
     if (keyIsDown(76)) { // L
-      player2.vel.x += 0.2 * speedMultiplier;
+      player2.vel.x += 0.4 * speedMultiplier;
     }
   }
-  
-  // Toggle multiplayer with M
-  if (key === 'm' || key === 'M') {
-    multiplayerMode = !multiplayerMode;
-    if (!multiplayerMode && player2) {
-      player2 = null;
-    } else if (multiplayerMode && !player2) {
-      player2 = new Blob(width / 2 - 50, height / 2, 32, 'normal');
+}
+
+// Most recent active touch that started on the canvas (so tapping a HUD
+// button doesn't steer), else the mouse while pressed on desktop.
+var canvasTouch = null;
+function pointerTarget() {
+  if (canvasTouch) {
+    return createVector(canvasTouch.x, canvasTouch.y);
+  }
+  if (mouseIsPressed && !isTouchDevice) {
+    return createVector(mouseX, mouseY);
+  }
+  return null;
+}
+
+function toggleMultiplayer() {
+  if (isTouchDevice) return; // co-op is keyboard-only (desktop)
+  multiplayerMode = !multiplayerMode;
+  if (!multiplayerMode && player2) {
+    player2 = null;
+  } else if (multiplayerMode && !player2) {
+    player2 = new GameBlob(width / 2 - 50, height / 2, 32, 'normal');
+  }
+}
+
+function cycleSkin() {
+  var skins = ['green', 'purple', 'blue', 'yellow'];
+  var index = skins.indexOf(selectedSkin);
+  selectedSkin = skins[(index + 1) % skins.length];
+}
+
+function cycleWeather() {
+  var weathers = ['stars', 'rain', 'snow'];
+  var index = weathers.indexOf(currentWeather);
+  currentWeather = weathers[(index + 1) % weathers.length];
+}
+
+// Stop iOS/Safari from scrolling, bouncing, zooming or showing callouts.
+function preventBrowserGestures(canvasEl) {
+  var block = function (e) { e.preventDefault(); };
+  var track = function (e) {
+    e.preventDefault();
+    var list = e.targetTouches;
+    if (list && list.length > 0) {
+      var t = list[list.length - 1];
+      var rect = canvasEl.getBoundingClientRect();
+      canvasTouch = { x: t.clientX - rect.left, y: t.clientY - rect.top };
+    } else {
+      canvasTouch = null;
     }
-  }
-  
-  // Cycle skins with S
-  if (key === 's' || key === 'S') {
-    var skins = ['green', 'purple', 'blue', 'yellow'];
-    var index = skins.indexOf(selectedSkin);
-    selectedSkin = skins[(index + 1) % skins.length];
-  }
-  
-  // Cycle weather with W
-  if (key === 'w' || key === 'W') {
-    var weathers = ['stars', 'rain', 'snow'];
-    var index = weathers.indexOf(currentWeather);
-    currentWeather = weathers[(index + 1) % weathers.length];
-  }
+  };
+  canvasEl.addEventListener('touchstart', track, { passive: false });
+  canvasEl.addEventListener('touchmove', track, { passive: false });
+  canvasEl.addEventListener('touchend', track, { passive: false });
+  canvasEl.addEventListener('touchcancel', track, { passive: false });
+  canvasEl.addEventListener('contextmenu', block);
+  document.addEventListener('touchmove', block, { passive: false });
+  document.addEventListener('gesturestart', block, { passive: false });
+  document.addEventListener('dblclick', block, { passive: false });
+}
+
+var hudStats = null;
+function setupHud() {
+  hudStats = document.getElementById('stats');
+  var skinBtn = document.getElementById('btn-skin');
+  var weatherBtn = document.getElementById('btn-weather');
+  if (skinBtn) skinBtn.addEventListener('click', function (e) { e.stopPropagation(); cycleSkin(); });
+  if (weatherBtn) weatherBtn.addEventListener('click', function (e) { e.stopPropagation(); cycleWeather(); });
+}
+
+function updateHud() {
+  if (!hudStats) return;
+  var text = 'Level ' + currentLevel + '   Size ' + floor(blob.r) +
+    '\nAchievements ' + achievements.length + '/' + achievementDefinitions.length;
+  if (multiplayerMode) text += '\nCo-op (P2: IJKL)';
+  if (hudStats.textContent !== text) hudStats.textContent = text;
 }
 
 function applyPowerUp(type, player) {
@@ -330,10 +414,22 @@ function checkAchievements() {
 
 function windowResized() {
   resizeCanvas(windowWidth, windowHeight);
+  // Keep players on screen after a rotation / resize
+  blob.pos.x = constrain(blob.pos.x, 0, width);
+  blob.pos.y = constrain(blob.pos.y, 0, height);
+  if (player2) {
+    player2.pos.x = constrain(player2.pos.x, 0, width);
+    player2.pos.y = constrain(player2.pos.y, 0, height);
+  }
 }
 
 function keyPressed() {
   keys[keyCode] = true;
+  // Toggles fire once per key press (they used to re-fire every frame
+  // because draw() kept reading the last-pressed `key`).
+  if (key === 'm' || key === 'M') toggleMultiplayer();
+  if (key === 's' || key === 'S') cycleSkin();
+  if (key === 'w' || key === 'W') cycleWeather();
 }
 
 function keyReleased() {
